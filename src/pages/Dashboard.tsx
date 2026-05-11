@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef, useCallback } from "react";
 import { useNavigate, Link } from "react-router-dom";
-import { Brain, BookOpen, Zap, FileText, BarChart3, Target, LogOut, Shield, CreditCard, CalendarDays, MessageCircle, Crown } from "lucide-react";
+import { Brain, BookOpen, Zap, FileText, BarChart3, Target, LogOut, Shield, CreditCard, CalendarDays, MessageCircle, Crown, Menu, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/hooks/use-toast";
 import { supabase } from "@/integrations/supabase/client";
@@ -69,6 +69,7 @@ const Dashboard = () => {
   const [isAdmin, setIsAdmin] = useState(false);
   const [focusState, setFocusState] = useState<FocusTrackerState>(DEFAULT_FOCUS_STATE);
   const [showUpgradeModal, setShowUpgradeModal] = useState(false);
+  const [isSidebarOpen, setIsSidebarOpen] = useState(false);
 
   const { credits, isPremium, deductCredit, refreshCredits } = useCredits();
 
@@ -87,6 +88,7 @@ const Dashboard = () => {
   const handleTabChange = (tabId: string) => {
     setActiveTab(tabId);
     sessionStorage.setItem("activeTab", tabId);
+    setIsSidebarOpen(false); // Close sidebar on mobile after clicking
   };
 
   // Auth check
@@ -194,7 +196,7 @@ const Dashboard = () => {
   };
 
   return (
-    <div className="min-h-screen bg-background flex">
+    <div className="min-h-screen bg-background flex flex-col md:flex-row">
       {/* Upgrade Modal */}
       <UpgradeModal
         open={showUpgradeModal}
@@ -202,12 +204,39 @@ const Dashboard = () => {
         onGoToBilling={goToBilling}
       />
 
-      <aside className="w-64 border-r border-border/50 bg-card/30 backdrop-blur-sm flex flex-col fixed h-full">
-        <div className="p-4 border-b border-border/50">
-          <Link to="/" className="flex items-center gap-2">
+      {/* Mobile Header */}
+      <header className="md:hidden flex items-center justify-between p-4 border-b border-border/50 bg-card/30 backdrop-blur-md sticky top-0 z-40">
+        <Link to="/" className="flex items-center gap-2">
+          <Brain className="h-6 w-6 text-primary" />
+          <span className="text-lg font-bold gradient-text">StudyFlow</span>
+        </Link>
+        <Button variant="ghost" size="icon" onClick={() => setIsSidebarOpen(true)}>
+          <Menu className="h-6 w-6" />
+        </Button>
+      </header>
+
+      {/* Mobile Sidebar Overlay */}
+      {isSidebarOpen && (
+        <div 
+          className="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 md:hidden" 
+          onClick={() => setIsSidebarOpen(false)}
+        />
+      )}
+
+      {/* Sidebar */}
+      <aside className={`
+        fixed inset-y-0 left-0 z-50 w-64 border-r border-border/50 bg-card/80 backdrop-blur-xl flex flex-col transition-transform duration-300 ease-in-out
+        ${isSidebarOpen ? "translate-x-0" : "-translate-x-full"}
+        md:translate-x-0 md:static md:h-screen
+      `}>
+        <div className="p-4 border-b border-border/50 flex items-center justify-between">
+          <Link to="/" className="flex items-center gap-2" onClick={() => setIsSidebarOpen(false)}>
             <Brain className="h-6 w-6 text-primary" />
             <span className="text-lg font-bold gradient-text">StudyFlow AI</span>
           </Link>
+          <Button variant="ghost" size="icon" className="md:hidden" onClick={() => setIsSidebarOpen(false)}>
+            <X className="h-5 w-5" />
+          </Button>
         </div>
         <nav className="flex-1 p-3 space-y-1 overflow-y-auto">
           {navItems.map((item) => (
@@ -291,7 +320,7 @@ const Dashboard = () => {
           </Button>
         </div>
       </aside>
-      <main className="flex-1 ml-64 p-8">{renderContent()}</main>
+      <main className="flex-1 overflow-y-auto p-4 md:p-8">{renderContent()}</main>
     </div>
   );
 };

@@ -72,13 +72,13 @@ const DashboardHome = ({ credits = 0, isPremium = false }: DashboardHomeProps) =
 
   return (
     <div>
-      <div className="mb-8 flex items-start justify-between">
+      <div className="mb-8 flex flex-col md:flex-row md:items-start justify-between gap-4">
         <div>
-          <h1 className="text-3xl font-bold mb-1">Dashboard</h1>
-          <p className="text-muted-foreground">Your study overview at a glance</p>
+          <h1 className="text-2xl md:text-3xl font-bold mb-1">Dashboard</h1>
+          <p className="text-sm text-muted-foreground">Your study overview at a glance</p>
         </div>
-        {/* Credit Badge */}
-        <div className={`flex items-center gap-2 px-4 py-2 rounded-xl border ${
+        {/* Credit Badge - Hidden on mobile as it is in the sidebar/header */}
+        <div className={`hidden md:flex items-center gap-2 px-4 py-2 rounded-xl border ${
           isPremium
             ? "border-amber-400/20 bg-amber-400/5 text-amber-400"
             : credits <= 5
