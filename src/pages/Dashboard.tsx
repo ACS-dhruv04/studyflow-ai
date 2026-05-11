@@ -1,9 +1,11 @@
 import { useState, useEffect, useRef, useCallback } from "react";
 import { useNavigate, Link } from "react-router-dom";
-import { Brain, BookOpen, Zap, FileText, BarChart3, Target, LogOut, Shield, CreditCard } from "lucide-react";
+import { Brain, BookOpen, Zap, FileText, BarChart3, Target, LogOut, Shield, CreditCard, CalendarDays, MessageCircle, Crown } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/hooks/use-toast";
 import { supabase } from "@/integrations/supabase/client";
+import { useCredits } from "@/hooks/useCredits";
+import UpgradeModal from "@/components/UpgradeModal";
 import DashboardHome from "@/components/dashboard/DashboardHome";
 import Summarizer from "@/components/dashboard/Summarizer";
 import QuizGenerator from "@/components/dashboard/QuizGenerator";
@@ -11,6 +13,8 @@ import Flashcards from "@/components/dashboard/Flashcards";
 import FocusTracker from "@/components/dashboard/FocusTracker";
 import StudyAnalytics from "@/components/dashboard/StudyAnalytics";
 import Billing from "@/components/dashboard/Billing";
+import StudyPlanner from "@/components/dashboard/StudyPlanner";
+import DoubtSolver from "@/components/dashboard/DoubtSolver";
 
 export interface FocusTrackerState {
   isTracking: boolean;
@@ -50,6 +54,8 @@ const navItems = [
   { id: "quiz", label: "Quiz Generator", icon: Zap },
   { id: "flashcards", label: "Flashcards", icon: BookOpen },
   { id: "focus", label: "Focus Tracker", icon: Target },
+  { id: "planner", label: "Study Planner", icon: CalendarDays },
+  { id: "doubt", label: "Doubt Solver", icon: MessageCircle },
   { id: "analytics", label: "Analytics", icon: BarChart3 },
   { id: "billing", label: "Billing", icon: CreditCard },
 ];
@@ -62,6 +68,9 @@ const Dashboard = () => {
   const [user, setUser] = useState<any>(null);
   const [isAdmin, setIsAdmin] = useState(false);
   const [focusState, setFocusState] = useState<FocusTrackerState>(DEFAULT_FOCUS_STATE);
+  const [showUpgradeModal, setShowUpgradeModal] = useState(false);
+
+  const { credits, isPremium, deductCredit, refreshCredits } = useCredits();
 
   // isPageVisible tracks REAL browser tab switches only (not internal navigation)
   const isPageVisibleRef = useRef<boolean>(!document.hidden);
@@ -81,6 +90,7 @@ const Dashboard = () => {
   };
 
   // Auth check
+
   useEffect(() => {
     const checkAuth = async () => {
       const { data: { session } } = await supabase.auth.getSession();
@@ -151,11 +161,23 @@ const Dashboard = () => {
     navigate("/");
   };
 
+  /** Called by AI components when credits are exhausted */
+  const handleOutOfCredits = useCallback(() => {
+    setShowUpgradeModal(true);
+  }, []);
+
+  /** Navigate to billing tab and close modal */
+  const goToBilling = useCallback(() => {
+    setShowUpgradeModal(false);
+    handleTabChange("billing");
+  }, []);
+
   const renderContent = () => {
+    const creditProps = { deductCredit, onOutOfCredits: handleOutOfCredits };
     switch (activeTab) {
-      case "summarizer": return <Summarizer />;
-      case "quiz": return <QuizGenerator />;
-      case "flashcards": return <Flashcards />;
+      case "summarizer": return <Summarizer {...creditProps} />;
+      case "quiz": return <QuizGenerator {...creditProps} />;
+      case "flashcards": return <Flashcards {...creditProps} />;
       case "focus": return (
         <FocusTracker
           state={focusState}
@@ -163,14 +185,23 @@ const Dashboard = () => {
           toast={toast}
         />
       );
+      case "planner": return <StudyPlanner {...creditProps} />;
+      case "doubt": return <DoubtSolver {...creditProps} />;
       case "analytics": return <StudyAnalytics />;
-      case "billing": return <Billing />;
-      default: return <DashboardHome />;
+      case "billing": return <Billing isPremium={isPremium} credits={credits} onCreditsChanged={refreshCredits} />;
+      default: return <DashboardHome credits={credits} isPremium={isPremium} />;
     }
   };
 
   return (
     <div className="min-h-screen bg-background flex">
+      {/* Upgrade Modal */}
+      <UpgradeModal
+        open={showUpgradeModal}
+        onClose={() => setShowUpgradeModal(false)}
+        onGoToBilling={goToBilling}
+      />
+
       <aside className="w-64 border-r border-border/50 bg-card/30 backdrop-blur-sm flex flex-col fixed h-full">
         <div className="p-4 border-b border-border/50">
           <Link to="/" className="flex items-center gap-2">
@@ -178,7 +209,7 @@ const Dashboard = () => {
             <span className="text-lg font-bold gradient-text">StudyFlow AI</span>
           </Link>
         </div>
-        <nav className="flex-1 p-3 space-y-1">
+        <nav className="flex-1 p-3 space-y-1 overflow-y-auto">
           {navItems.map((item) => (
             <button
               key={item.id}
@@ -205,8 +236,48 @@ const Dashboard = () => {
             </button>
           )}
         </nav>
-        <div className="p-3 border-t border-border/50">
-          <div className="flex items-center gap-3 px-3 py-2 mb-2">
+        <div className="p-3 border-t border-border/50 space-y-2">
+          {/* ── Credit Badge ── */}
+          <div
+            className="mx-1 rounded-xl border border-border/40 bg-secondary/50 p-3 cursor-pointer hover:border-primary/30 transition-colors"
+            onClick={() => handleTabChange("billing")}
+            title="Click to manage billing"
+          >
+            {isPremium ? (
+              <div className="flex items-center gap-2">
+                <Crown className="h-4 w-4 text-amber-400 shrink-0" />
+                <div>
+                  <p className="text-xs font-semibold text-amber-400">Premium</p>
+                  <p className="text-[10px] text-muted-foreground">Unlimited credits</p>
+                </div>
+              </div>
+            ) : (
+              <div>
+                <div className="flex items-center justify-between mb-1.5">
+                  <div className="flex items-center gap-1.5">
+                    <Zap className="h-3.5 w-3.5 text-primary" />
+                    <span className="text-xs font-medium">{credits} credits left</span>
+                  </div>
+                  <span className="text-[10px] text-muted-foreground">Free</span>
+                </div>
+                {/* Progress bar */}
+                <div className="h-1.5 rounded-full bg-border overflow-hidden">
+                  <div
+                    className={`h-full rounded-full transition-all ${
+                      credits <= 5 ? "bg-destructive" : credits <= 10 ? "bg-amber-400" : "bg-primary"
+                    }`}
+                    style={{ width: `${Math.max(0, Math.min(100, (credits / 20) * 100))}%` }}
+                  />
+                </div>
+                {credits <= 5 && (
+                  <p className="text-[10px] text-destructive mt-1">⚠ Almost out! Upgrade for more.</p>
+                )}
+              </div>
+            )}
+          </div>
+
+          {/* ── User info ── */}
+          <div className="flex items-center gap-3 px-3 py-2">
             <div className="h-8 w-8 rounded-full bg-primary/20 flex items-center justify-center text-primary text-sm font-bold">
               {user?.user_metadata?.full_name?.[0] || user?.email?.[0]?.toUpperCase() || "U"}
             </div>

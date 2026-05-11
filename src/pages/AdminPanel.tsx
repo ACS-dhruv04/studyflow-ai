@@ -48,8 +48,11 @@ const AdminPanel = () => {
   const [summaries, setSummaries] = useState<any[]>([]);
   const [flashcardSets, setFlashcardSets] = useState<any[]>([]);
   const [subscriptions, setSubscriptions] = useState<any[]>([]);
+  const [featureUsage, setFeatureUsage] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
+  const [addingCreditsFor, setAddingCreditsFor] = useState<string | null>(null);
+  const [creditAmount, setCreditAmount] = useState("10");
   const navigate = useNavigate();
 
   // Auth guard — check sessionStorage
@@ -62,7 +65,7 @@ const AdminPanel = () => {
   }, []);
 
   const loadData = async () => {
-    const [profilesRes, quizzesRes, sessionsRes, summariesRes, flashcardsRes, subsRes] =
+    const [profilesRes, quizzesRes, sessionsRes, summariesRes, flashcardsRes, subsRes, usageRes] =
       await Promise.all([
         supabase.from("profiles").select("*").order("created_at", { ascending: true }),
         supabase.from("quiz_results").select("*"),
@@ -70,6 +73,7 @@ const AdminPanel = () => {
         supabase.from("summaries").select("*"),
         supabase.from("flashcard_sets").select("*"),
         supabase.from("subscriptions").select("*"),
+        supabase.from("feature_usage").select("feature, credits_used"),
       ]);
 
     setStudents(profilesRes.data || []);
@@ -78,7 +82,27 @@ const AdminPanel = () => {
     setSummaries(summariesRes.data || []);
     setFlashcardSets(flashcardsRes.data || []);
     setSubscriptions(subsRes.data || []);
+    setFeatureUsage(usageRes.data || []);
     setLoading(false);
+  };
+
+  /** Add credits to a specific user via the DB RPC */
+  const addCreditsToUser = async (userId: string) => {
+    const amount = parseInt(creditAmount, 10);
+    if (!amount || amount <= 0) return;
+    try {
+      const { error } = await supabase.rpc("add_credits", {
+        p_user_id: userId,
+        p_amount: amount,
+      });
+      if (error) throw error;
+      // Refresh data
+      await loadData();
+      setAddingCreditsFor(null);
+      setCreditAmount("10");
+    } catch (err: any) {
+      console.error("Failed to add credits:", err);
+    }
   };
 
   const handleLogout = () => {
@@ -505,17 +529,18 @@ const AdminPanel = () => {
                   <table className="w-full text-sm">
                     <thead>
                       <tr className="border-b border-border">
-                        {["User", "Email", "Joined", "Plan", "Quizzes", "Avg Score", "Sessions", "Study Time", "Focus", "Summaries", "Last Active"].map((h) => (
+                        {["User", "Email", "Joined", "Plan", "Credits", "Quizzes", "Avg Score", "Sessions", "Study Time", "Focus", "Summaries", "Last Active", "Actions"].map((h) => (
                           <th key={h} className="text-left py-3 px-3 text-muted-foreground font-medium text-xs whitespace-nowrap">{h}</th>
                         ))}
                       </tr>
                     </thead>
                     <tbody>
                       {filteredStudents.length === 0 ? (
-                        <tr><td colSpan={11} className="py-8 text-center text-muted-foreground">No users found</td></tr>
+                        <tr><td colSpan={13} className="py-8 text-center text-muted-foreground">No users found</td></tr>
                       ) : filteredStudents.map((s) => {
                         const st = perStudent[s.user_id] || {};
                         const isActive = s.last_active && new Date(s.last_active) > new Date(Date.now() - 86400000);
+                        const isAddingCredits = addingCreditsFor === s.user_id;
                         return (
                           <tr key={s.id} className="border-b border-border/30 hover:bg-secondary/30 transition-colors">
                             <td className="py-3 px-3">
@@ -534,6 +559,15 @@ const AdminPanel = () => {
                                 st.plan === "pro" ? "bg-primary/20 text-primary" :
                                 "bg-secondary text-muted-foreground"
                               }`}>{st.plan || "free"}</span>
+                            </td>
+                            <td className="py-3 px-3">
+                              <span className={`font-medium text-sm ${
+                                (st.credits ?? 0) <= 5 ? "text-destructive" :
+                                (st.credits ?? 0) <= 10 ? "text-chart-3" :
+                                "text-primary"
+                              }`}>
+                                {st.plan === "premium" ? "∞" : (st.credits ?? 0)}
+                              </span>
                             </td>
                             <td className="py-3 px-3 text-center">{st.quizzes ?? 0}</td>
                             <td className="py-3 px-3">
@@ -554,6 +588,38 @@ const AdminPanel = () => {
                                 <span className={`h-1.5 w-1.5 rounded-full ${isActive ? "bg-primary" : "bg-muted-foreground"}`} />
                                 {s.last_active ? new Date(s.last_active).toLocaleDateString("en-IN") : "Never"}
                               </span>
+                            </td>
+                            <td className="py-3 px-3">
+                              {isAddingCredits ? (
+                                <div className="flex items-center gap-1">
+                                  <input
+                                    type="number"
+                                    value={creditAmount}
+                                    onChange={(e) => setCreditAmount(e.target.value)}
+                                    className="w-14 px-1.5 py-1 rounded bg-secondary border border-border text-xs focus:outline-none focus:ring-1 focus:ring-primary"
+                                    min="1"
+                                  />
+                                  <button
+                                    onClick={() => addCreditsToUser(s.user_id)}
+                                    className="text-xs px-2 py-1 rounded bg-primary text-primary-foreground hover:bg-primary/80 transition-colors"
+                                  >
+                                    ✓
+                                  </button>
+                                  <button
+                                    onClick={() => setAddingCreditsFor(null)}
+                                    className="text-xs px-1.5 py-1 rounded bg-secondary hover:bg-border text-muted-foreground transition-colors"
+                                  >
+                                    ✕
+                                  </button>
+                                </div>
+                              ) : (
+                                <button
+                                  onClick={() => { setAddingCreditsFor(s.user_id); setCreditAmount("10"); }}
+                                  className="text-xs px-2 py-1 rounded border border-border hover:border-primary/40 hover:text-primary text-muted-foreground transition-colors whitespace-nowrap"
+                                >
+                                  + Credits
+                                </button>
+                              )}
                             </td>
                           </tr>
                         );

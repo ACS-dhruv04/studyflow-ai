@@ -7,8 +7,8 @@ import { Label } from "@/components/ui/label";
 import { useToast } from "@/hooks/use-toast";
 
 // Hardcoded admin credentials — no Supabase needed
-const ADMIN_ID = "nishva";
-const ADMIN_PASSWORD = "nishva";
+const ADMIN_ID = "Dhruvil";
+const ADMIN_PASSWORD = "Dhruvil";
 
 const AdminLogin = () => {
   const [adminId, setAdminId] = useState("");

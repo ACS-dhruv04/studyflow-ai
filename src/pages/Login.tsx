@@ -24,7 +24,16 @@ const Login = () => {
       toast({ title: "Welcome back!", description: "Redirecting to dashboard..." });
       navigate("/dashboard");
     } catch (err: any) {
-      toast({ title: "Login failed", description: err.message, variant: "destructive" });
+      // Give a helpful message for unconfirmed email accounts
+      if (err.message?.toLowerCase().includes("email not confirmed")) {
+        toast({
+          title: "Email not confirmed",
+          description: "Ask the admin to run the email confirmation fix in Supabase SQL Editor, or try signing up again.",
+          variant: "destructive",
+        });
+      } else {
+        toast({ title: "Login failed", description: err.message, variant: "destructive" });
+      }
     } finally {
       setLoading(false);
     }

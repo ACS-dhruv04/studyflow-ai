@@ -20,13 +20,47 @@ const Signup = () => {
     setLoading(true);
     try {
       const { supabase } = await import("@/integrations/supabase/client");
-      const { error } = await supabase.auth.signUp({
+
+      // Sign up WITHOUT emailRedirectTo → no email confirmation needed
+      const { data, error } = await supabase.auth.signUp({
         email,
         password,
-        options: { data: { full_name: name }, emailRedirectTo: window.location.origin },
+        options: { data: { full_name: name } },
       });
       if (error) throw error;
-      toast({ title: "Account created!", description: "Check your email to verify, or sign in now." });
+
+      const user = data.user;
+      if (user) {
+        // Immediately upsert the profile with 20 credits.
+        // This is the single source of truth — works whether the DB trigger
+        // has already fired or not (ON CONFLICT does nothing if trigger was faster).
+        const { error: profileError } = await supabase.from("profiles").upsert(
+          {
+            user_id: user.id,
+            full_name: name,
+            email: email,
+            credits: 20,
+            plan: "free",
+          },
+          { onConflict: "user_id", ignoreDuplicates: false }
+        );
+
+        if (profileError) {
+          // Profile may already exist (trigger was faster) — try UPDATE instead
+          await supabase
+            .from("profiles")
+            .update({ credits: 20, plan: "free", full_name: name })
+            .eq("user_id", user.id)
+            .is("credits", null); // only update if credits not already set
+        }
+
+        // Assign 'user' role if not already set
+        await supabase
+          .from("user_roles")
+          .upsert({ user_id: user.id, role: "user" }, { onConflict: "user_id,role", ignoreDuplicates: true });
+      }
+
+      toast({ title: "Welcome to StudyFlow AI! 🎉", description: "You have 20 free credits to get started." });
       navigate("/dashboard");
     } catch (err: any) {
       toast({ title: "Signup failed", description: err.message, variant: "destructive" });
@@ -44,7 +78,7 @@ const Signup = () => {
         </Link>
         <div className="glass-card p-8">
           <h1 className="text-2xl font-bold mb-2">Create Account</h1>
-          <p className="text-muted-foreground mb-6">Start your smarter study journey</p>
+          <p className="text-muted-foreground mb-6">Start your smarter study journey — get 20 free credits</p>
           <form onSubmit={handleSignup} className="space-y-4">
             <div>
               <Label htmlFor="name">Full Name</Label>
@@ -68,8 +102,13 @@ const Signup = () => {
                 </button>
               </div>
             </div>
+            {/* Free credits badge */}
+            <div className="flex items-center gap-2 px-3 py-2 rounded-lg bg-primary/5 border border-primary/10">
+              <span className="text-lg">⚡</span>
+              <p className="text-xs text-muted-foreground">You'll receive <span className="text-primary font-semibold">20 free credits</span> instantly — no card required</p>
+            </div>
             <Button type="submit" className="w-full bg-primary text-primary-foreground hover:bg-primary/90" disabled={loading}>
-              {loading ? "Creating account..." : "Create Account"}
+              {loading ? "Creating account..." : "Create Account & Get 20 Credits"}
             </Button>
           </form>
           <p className="text-center text-sm text-muted-foreground mt-6">

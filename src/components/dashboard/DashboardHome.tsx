@@ -1,9 +1,14 @@
 import { useState, useEffect } from "react";
-import { BookOpen, Target, Zap, TrendingUp, Clock, Loader2 } from "lucide-react";
+import { BookOpen, Target, Zap, TrendingUp, Clock, Loader2, Crown } from "lucide-react";
 import { AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from "recharts";
 import { supabase } from "@/integrations/supabase/client";
 
-const DashboardHome = () => {
+interface DashboardHomeProps {
+  credits?: number;
+  isPremium?: boolean;
+}
+
+const DashboardHome = ({ credits = 0, isPremium = false }: DashboardHomeProps) => {
   const [loading, setLoading] = useState(true);
   const [stats, setStats] = useState([
     { label: "Study Hours", value: "0h", icon: Clock, change: "+0h", color: "text-primary" },
@@ -67,9 +72,23 @@ const DashboardHome = () => {
 
   return (
     <div>
-      <div className="mb-8">
-        <h1 className="text-3xl font-bold mb-1">Dashboard</h1>
-        <p className="text-muted-foreground">Your study overview at a glance</p>
+      <div className="mb-8 flex items-start justify-between">
+        <div>
+          <h1 className="text-3xl font-bold mb-1">Dashboard</h1>
+          <p className="text-muted-foreground">Your study overview at a glance</p>
+        </div>
+        {/* Credit Badge */}
+        <div className={`flex items-center gap-2 px-4 py-2 rounded-xl border ${
+          isPremium
+            ? "border-amber-400/20 bg-amber-400/5 text-amber-400"
+            : credits <= 5
+            ? "border-destructive/20 bg-destructive/5 text-destructive"
+            : "border-primary/20 bg-primary/5 text-primary"
+        }`}>
+          {isPremium
+            ? <><Crown className="h-4 w-4" /><span className="text-sm font-semibold">Premium · Unlimited</span></>
+            : <><Zap className="h-4 w-4" /><span className="text-sm font-semibold">{credits} credits remaining</span></>}
+        </div>
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
